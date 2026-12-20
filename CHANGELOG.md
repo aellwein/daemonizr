@@ -4,12 +4,20 @@ All notable changes to daemonizr are listed here, newest first. The format follo
 
 Versions marked **yanked** were withdrawn from crates.io. They stay listed because they were released. Use the latest version.
 
-## Unreleased
+## 0.1.11 - 2026-12-20
 
 ### Fixed
 
 - `cargo install daemonizr` no longer installs the helper binaries `pid_lock_helper` and `spawn_helper`, which exist only for the tests. They are built only with the new feature `test-helpers`, which the tests enable themselves.
 - `umask()` now applies to the PID file. It was created under the umask of the calling process, while the files that `stdout()` and `stderr()` redirect to followed `umask()`. A new PID file has the mode `0666` minus the umask of the daemon, so with the default `0o027` it is `0640` and no longer `0644`. A program whose PID file has to be readable by users outside the group must set `.umask(0o022)`. A PID file that already exists keeps its mode. The umask of the calling process is the same after `spawn()` returns an error as before. Fixes #47.
+
+### Added
+
+- More tests: `spawn()` is run for real through a helper binary, and the lookups of users and groups are covered. Line coverage rose from about 65% to about 92%.
+- Fuzz targets for the PID file and for the options (cargo-fuzz). ClusterFuzzLite runs them for five minutes on every push to `main`.
+- Documentation: usage, configuration, PID file locking, development, design with a sequence diagram of `spawn()`, a security assessment of nine threats, and how to verify a release. A `CONTRIBUTING.md`, a `SECURITY.md` with the disclosure policy and the policy for findings in dependencies, and a `GOVERNANCE.md`.
+- A release workflow. A tag starts it, the publishing needs the approval of the maintainer, and the GitHub release carries the crate with a GPG signature, a Sigstore signature and SLSA provenance. See [docs/verifying-releases.md](docs/verifying-releases.md).
+- Checks in CI: CodeQL, the OpenSSF Scorecard, `cargo-deny` for the dependencies and Codecov for the coverage. Clippy now also checks the tests, the examples and the helper binaries.
 
 ### Changed
 

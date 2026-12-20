@@ -12,7 +12,7 @@ Every release of daemonizr is the crate on [crates.io](https://crates.io/crates/
 | `daemonizr-<version>.crate.intoto.jsonl`  | SLSA provenance: the workflow, commit and tag of    | workflow releases |
 |                                           | build.                                              |                   |
 
-Workflow releases are the ones that the release workflow made, starting after 0.1.10. The releases 0.1.6 to 0.1.10 were signed with GPG afterwards. Versions before 0.1.6 are not signed. 0.1.2 to 0.1.5 are yanked on crates.io.
+Workflow releases are the ones that the release workflow made, starting with 0.1.11. The releases 0.1.6 to 0.1.10 were signed with GPG afterwards. Versions before 0.1.6 are not signed. 0.1.2 to 0.1.5 are yanked on crates.io.
 
 Replace `<version>` with the version you check, in the commands below, and download the assets into an empty directory.
 
