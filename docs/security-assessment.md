@@ -41,7 +41,7 @@ There is no network, no input from a remote party, and no parsing apart from the
 
 ## Threats
 
-For each threat: what could happen, what the crate or the project does, and what is left over. Items 4 and 5 are gaps that the crate does not close today. Their workarounds are for the application.
+For each threat: what could happen, what the crate or the project does, and what is left over. Item 5 is a gap that the crate does not close today. Its workaround is for the application.
 
 ### 1. A second instance runs next to the first
 
@@ -65,9 +65,11 @@ Left over: only the last component of a path is checked. A symbolic link in a di
 
 ### 4. Supplementary groups are kept
 
-`spawn()` calls `setsid()`, then `setgid()`, then `setuid()`, in this order, so that the group can still be changed. It does not call `setgroups()` or `initgroups()`. By reading the code, a daemon that is started as root and switched with `as_user()` and `as_group()` keeps the supplementary groups of root. This was not tested as root.
+A daemon that is started as root and switched to another user or group could keep the supplementary groups of root, and with them the access to files of these groups, although it runs as an unprivileged user.
 
-What is done: nothing in the crate. The application can call `nix::unistd::setgroups` before `spawn()`, while it is still privileged.
+What is done: when the process is root and the daemon is not root with the same group, `spawn()` calls `setgroups()` with the one group of the daemon, after `setsid()` and before `setgid()` and `setuid()`. The order matters, because only root may change the groups. A daemon that stays root keeps its groups, and a process that is not root does not call `setgroups()`.
+
+Left over: on Apple targets the groups are not changed, because `nix` has no `setgroups()` there and the crate does not use `unsafe` code for anything but `fork()`. The test of the effect runs only as root, so it is not part of the normal test run.
 
 ### 5. Descriptors of the caller stay open
 
@@ -99,15 +101,15 @@ Left over: the maintainer is one person. The secrets and the signing key are kep
 
 ## Summary
 
-| Risk                           | Level  | Handled by                         |
-| ------------------------------ | ------ | ---------------------------------- |
-| Second instance                | low    | the crate (advisory lock)          |
-| Wrong PID                      | low    | the crate (lock before contents)   |
-| Link in a shared directory (3) | low    | the crate (`O_NOFOLLOW`)           |
-| Supplementary groups kept (4)  | medium | the application (`setgroups`)      |
-| Inherited descriptors (5)      | low    | the application                    |
-| Files that are too open (6)    | low    | the crate (umask), the application |
-| Fork with threads (7)          | low    | the application                    |
-| Supply chain (9)               | low    | the project                        |
+| Risk                           | Level | Handled by                         |
+| ------------------------------ | ----- | ---------------------------------- |
+| Second instance                | low   | the crate (advisory lock)          |
+| Wrong PID                      | low   | the crate (lock before contents)   |
+| Link in a shared directory (3) | low   | the crate (`O_NOFOLLOW`)           |
+| Supplementary groups kept (4)  | low   | the crate (`setgroups`)            |
+| Inherited descriptors (5)      | low   | the application                    |
+| Files that are too open (6)    | low   | the crate (umask), the application |
+| Fork with threads (7)          | low   | the application                    |
+| Supply chain (9)               | low   | the project                        |
 
 Reports of problems that are not in this page are welcome, see [SECURITY.md](../SECURITY.md).
