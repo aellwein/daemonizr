@@ -3,6 +3,7 @@
 [![Rust](https://github.com/aellwein/daemonizr/actions/workflows/rust.yml/badge.svg?branch=main)](https://github.com/aellwein/daemonizr/actions/workflows/rust.yml)
 [![Crates.io](https://img.shields.io/crates/v/daemonizr)](https://crates.io/crates/daemonizr)
 [![Documentation](https://docs.rs/daemonizr/badge.svg)](https://docs.rs/daemonizr)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/aellwein/daemonizr/badge)](https://scorecard.dev/viewer/?uri=github.com/aellwein/daemonizr)
 [![codecov](https://codecov.io/gh/aellwein/daemonizr/graph/badge.svg?token=S2WMR5EEAE)](https://codecov.io/gh/aellwein/daemonizr)
 [![License](https://img.shields.io/crates/l/daemonizr)](LICENSE)
 
