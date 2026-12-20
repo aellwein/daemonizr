@@ -50,6 +50,8 @@ The workflow [rust.yml](../.github/workflows/rust.yml) runs for every push to `m
 | `build`    | Checks the format, builds, runs clippy and the tests on Linux and macOS. |
 | `coverage` | Measures the coverage on Linux and uploads it to Codecov.                |
 
+The workflow [scorecard.yml](../.github/workflows/scorecard.yml) runs the [OpenSSF Scorecard](https://scorecard.dev) on `main`: on every push, every Monday, when the branch protection changes, and on request. It publishes the result to [scorecard.dev](https://scorecard.dev/viewer/?uri=github.com/aellwein/daemonizr) and uploads it to GitHub code scanning. CodeQL runs as the default setup of GitHub and has no workflow file.
+
 Every action is pinned by its full commit SHA, with the version in a comment. Dependabot proposes updates of the dependencies and of the actions as pull requests against `main`.
 
 ## Documentation
