@@ -5,49 +5,56 @@
 //! [daemonize-me](https://crates.io/crates/daemonize-me) crates, but needed some
 //! extended functionality like locking PID file and searching for running daemon.
 //!
-//! Complete example:
+//! Complete example, see also `examples/daemon.rs`:
 //!
 //! ```rust,no_run
-//! use daemonizr::{Daemonizr, DaemonizrError, Group, Stderr, Stdout, User};
-//! use std::{path::PathBuf, process::exit, thread::sleep, time::Duration};
+//! use daemonizr::{Daemonizr, DaemonizrError, Stderr, Stdout};
+//! use std::{env, fs, path::PathBuf, process::exit, thread::sleep, time::Duration};
 //!
 //! fn main() {
-//!     match Daemonizr::new()
-//!         .work_dir(PathBuf::from("/Users/alex/git/private/daemonizr"))
-//!         .expect("invalid path")
-//!         .as_user(User::by_name("alex").expect("invalid user"))
-//!         .as_group(Group::by_name("staff").expect("invalid group"))
-//!         .pidfile(PathBuf::from("dmnzr.pid"))
-//!         .stdout(Stdout::Redirect(PathBuf::from("dmnzr.out")))
-//!         .stderr(Stderr::Redirect(PathBuf::from("dmnzr.err")))
+//!     // The working directory of a daemon must be an absolute path to an existing directory.
+//!     let work_dir = env::temp_dir().join("daemonizr-example");
+//!     fs::create_dir_all(&work_dir).expect("cannot create the working directory");
+//!
+//!     // Relative paths are resolved against the working directory.
+//!     let context = || {
+//!         Daemonizr::new()
+//!             .work_dir(work_dir.clone())
+//!             .expect("invalid working directory")
+//!             .pidfile(PathBuf::from("example.pid"))
+//!     };
+//!
+//!     match context()
+//!         .stdout(Stdout::Redirect(PathBuf::from("example.out")))
+//!         .stderr(Stderr::Redirect(PathBuf::from("example.err")))
 //!         .umask(0o027)
 //!         .expect("invalid umask")
 //!         .spawn()
 //!     {
-//!         Err(DaemonizrError::AlreadyRunning) => {
-//!             /* search for the daemon's PID  */
-//!             match Daemonizr::new()
-//!                 .work_dir(PathBuf::from("/Users/alex/git/private/daemonizr"))
-//!                 .unwrap()
-//!                 .pidfile(PathBuf::from("dmnzr.pid"))
-//!                 .search()
-//!             {
-//!                 Err(x) => eprintln!("error: {}", x),
-//!                 Ok(pid) => {
-//!                     eprintln!("another daemon with pid {} is already running", pid);
-//!                     exit(1);
-//!                 }
-//!             };
+//!         // Another daemon holds the lock on the PID file. Ask it for its PID.
+//!         Err(DaemonizrError::AlreadyRunning) => match context().search() {
+//!             Ok(pid) => {
+//!                 eprintln!("another daemon with pid {pid} is already running");
+//!                 exit(1);
+//!             }
+//!             Err(e) => {
+//!                 eprintln!("error: {e}");
+//!                 exit(1);
+//!             }
+//!         },
+//!         Err(e) => {
+//!             eprintln!("cannot start the daemon: {e}");
+//!             exit(1);
 //!         }
-//!         Err(e) => eprintln!("DaemonizrError: {}", e),
-//!         Ok(()) => { /* We are in daemon process now */ }
-//!     };
+//!         // The parent process has exited by now. This is the daemon.
+//!         Ok(()) => {}
+//!     }
 //!
-//!     /* actual daemon work goes here */
-//!     println!("write something to stdout");
-//!     eprintln!("write something to stderr");
-//!     sleep(Duration::from_secs(60));
-//!     println!("Daemon exits.")
+//!     for second in 1..=30 {
+//!         println!("daemon is running, second {second}");
+//!         sleep(Duration::from_secs(1));
+//!     }
+//!     println!("daemon exits");
 //! }
 //! ```
 //! Hint:
@@ -97,7 +104,7 @@ impl Daemonizr {
     ///
     /// * current directory is used as working directory;
     /// * current user and his default group used for daemon;
-    /// * the [umask()](https://man7.org/linux/man-pages/man2/umask.2.html) is set to 0 (means creation mode = 777);
+    /// * the [umask()](https://man7.org/linux/man-pages/man2/umask.2.html) is set to 0o027;
     /// * PID file "daemonizr.pid" in current directory is used as PID file;
     /// * the stdout and stderr are both closed.
     ///
