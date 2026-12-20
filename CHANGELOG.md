@@ -6,6 +6,10 @@ Versions marked **yanked** were withdrawn from crates.io. They stay listed becau
 
 ## Unreleased
 
+### Fixed
+
+- `umask()` now applies to the PID file. It was created under the umask of the calling process, while the files that `stdout()` and `stderr()` redirect to followed `umask()`. A new PID file has the mode `0666` minus the umask of the daemon, so with the default `0o027` it is `0640` and no longer `0644`. A program whose PID file has to be readable by users outside the group must set `.umask(0o022)`. A PID file that already exists keeps its mode. The umask of the calling process is the same after `spawn()` returns an error as before. Fixes #47.
+
 ### Changed
 
 - The published crate no longer contains the files that serve only the repository (`.github/` and `.clusterfuzzlite/`).

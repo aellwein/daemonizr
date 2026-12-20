@@ -7,8 +7,9 @@
 //! The binary calls `Daemonizr::spawn()` for real:
 //!
 //! * In the parent process, `spawn()` does not return. The parent exits with status 0.
-//! * If `spawn()` fails before the fork, the parent prints the error to stderr and exits with
-//!   status 3 (the daemon is already running) or 1 (any other error).
+//! * If `spawn()` fails before the fork, the parent prints the error to stderr, then a line
+//!   `umask_after_error=OCTAL` with its own umask, and exits with status 3 (the daemon is
+//!   already running) or 1 (any other error).
 //! * If `spawn()` fails after the fork, the error is returned in the daemon process. With
 //!   `--error-file`, the daemon writes the error to that file. Then it exits with status 1.
 //! * In the daemon, the binary writes `report.txt` to its working directory, with what the
@@ -86,7 +87,10 @@ fn main() {
             let text = error.to_string();
             match error_file {
                 Some(path) => fs::write(path, &text).expect("cannot write the error file"),
-                None => eprintln!("{text}"),
+                None => {
+                    eprintln!("{text}");
+                    eprintln!("umask_after_error={:o}", current_umask().bits());
+                }
             }
             exit(if matches!(error, DaemonizrError::AlreadyRunning) {
                 3
@@ -97,11 +101,16 @@ fn main() {
     }
 }
 
+/// The umask of this process. It can only be read by setting it, so it is set back at once.
+fn current_umask() -> Mode {
+    let current = umask(Mode::empty());
+    umask(current);
+    current
+}
+
 /// The part of the program that runs in the daemon.
 fn run_daemon(work_dir: &Path) {
-    // `umask` can only be read by setting it, so set it back at once.
-    let current_umask = umask(Mode::empty());
-    umask(current_umask);
+    let current_umask = current_umask();
 
     let mut probe = [0u8; 1];
     let stdin_is_empty = std::io::stdin()
