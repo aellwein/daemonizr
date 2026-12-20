@@ -4,6 +4,12 @@ All notable changes to daemonizr are listed here, newest first. The format follo
 
 Versions marked **yanked** were withdrawn from crates.io. They stay listed because they were released. Use the latest version.
 
+## Unreleased
+
+### Changed
+
+- The published crate no longer contains the files that serve only the repository (`.github/` and `.clusterfuzzlite/`).
+
 ## 0.1.10 - 2026-11-18
 
 ### Changed
