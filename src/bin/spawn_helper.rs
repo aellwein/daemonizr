@@ -108,6 +108,17 @@ fn current_umask() -> Mode {
     current
 }
 
+/// The supplementary groups of this process. `nix` has no `getgroups()` for Apple targets.
+#[cfg(not(target_vendor = "apple"))]
+fn supplementary_groups() -> nix::Result<Vec<nix::unistd::Gid>> {
+    nix::unistd::getgroups()
+}
+
+#[cfg(target_vendor = "apple")]
+fn supplementary_groups() -> nix::Result<Vec<nix::unistd::Gid>> {
+    Ok(Vec::new())
+}
+
 /// The part of the program that runs in the daemon.
 fn run_daemon(work_dir: &Path) {
     let current_umask = current_umask();
@@ -118,13 +129,22 @@ fn run_daemon(work_dir: &Path) {
         .map(|read| read == 0)
         .unwrap_or(false);
 
+    // The supplementary groups, as a list of numbers separated by commas.
+    let groups = supplementary_groups()
+        .unwrap_or_default()
+        .iter()
+        .map(|group| group.as_raw().to_string())
+        .collect::<Vec<_>>()
+        .join(",");
+
     let report = format!(
-        "pid={}\ncwd={}\numask={:o}\nuid={}\ngid={}\nsession_leader={}\nstdin_is_empty={}\n",
+        "pid={}\ncwd={}\numask={:o}\nuid={}\ngid={}\ngroups={}\nsession_leader={}\nstdin_is_empty={}\n",
         getpid(),
         env::current_dir().expect("no working directory").display(),
         current_umask.bits(),
         getuid(),
         getgid(),
+        groups,
         getsid(None).is_ok_and(|session| session == getpid()),
         stdin_is_empty,
     );

@@ -539,3 +539,33 @@ fn a_directory_of_the_pid_file_may_be_a_symbolic_link() {
     assert!(real.join("daemon.pid").exists());
     fs::write(scratch.path("stop"), "").unwrap();
 }
+
+/// Only root may change the user and the group of a daemon, so this test does nothing for
+/// everybody else. Run it as root to check that the daemon does not keep the supplementary
+/// groups of root (`sudo -E $(cargo test --no-run ...)`, or in a container).
+#[cfg(not(target_vendor = "apple"))]
+#[test]
+fn a_daemon_that_root_switches_does_not_keep_the_groups_of_root() {
+    if !nix::unistd::geteuid().is_root() {
+        eprintln!("skipped: the test needs root");
+        return;
+    }
+    let scratch = Scratch::new("groups");
+    // Give the process of the helper a supplementary group that the daemon must not keep.
+    // The helper is started with the groups of this test process, which are the ones of root.
+    let output = run_helper(
+        &scratch,
+        &["--as-user-id", "65534", "--as-group-id", "65534"],
+    );
+    assert!(output.status.success());
+
+    let report = read_report(&scratch);
+    assert_eq!(report["uid"], "65534");
+    assert_eq!(report["gid"], "65534");
+    for group in report["groups"]
+        .split(',')
+        .filter(|group| !group.is_empty())
+    {
+        assert_eq!(group, "65534", "the daemon kept the group {group}");
+    }
+}

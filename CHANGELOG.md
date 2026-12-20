@@ -9,6 +9,7 @@ Versions marked **yanked** were withdrawn from crates.io. They stay listed becau
 ### Security
 
 - `spawn()` no longer follows a symbolic link in the last component of the path of the PID file, or of a file that `stdout()` or `stderr()` redirect to. In a directory that other users can write to, such as `/tmp`, an attacker could plant a link with that name, and the daemon would lock, truncate and write into the target of the link. The files are opened with `O_NOFOLLOW` now. A path that is a symbolic link is refused with `FailedCreatePidfile` for the PID file and with `FailedToReopen` for a redirect file. This is a change for programs that use a symbolic link as the PID file or as the output file on purpose: they must give the path of the real file. Symbolic links in the directories of a path still work. Fixes #58.
+- `spawn()` now drops the supplementary groups when it runs as root and the daemon becomes another user or group with `as_user()` or `as_group()`. Before, the daemon kept the groups of root and with them the access to the files of these groups. `setgroups()` is called with the one group of the daemon, before `setgid()` and `setuid()`. A daemon that stays root keeps its groups, and nothing changes for a process that is not root. On Apple targets the groups are not changed, because `nix` has no `setgroups()` there. Fixes #57.
 
 ## 0.1.11 - 2026-12-20
 

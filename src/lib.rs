@@ -66,8 +66,8 @@ use nix::{
     libc::mode_t,
     sys::stat::{Mode, umask},
     unistd::{
-        Gid, Uid, dup2_stderr, dup2_stdin, dup2_stdout, fork, fsync, ftruncate, geteuid, getpid,
-        read, setgid, setsid, setuid, write,
+        Gid, Uid, dup2_stderr, dup2_stdin, dup2_stdout, fork, fsync, ftruncate, getegid, geteuid,
+        getpid, read, setgid, setsid, setuid, write,
     },
 };
 use std::os::fd::{AsFd, OwnedFd};
@@ -143,13 +143,17 @@ impl Daemonizr {
         Ok(self)
     }
 
-    /// User to be set after going daemon
+    /// User to be set after going daemon.
+    ///
+    /// A process that is root and becomes another user or group, with this method or with
+    /// [`Self::as_group()`], also loses its supplementary groups: the daemon has only the group
+    /// that is set. This is not done on Apple targets, because `nix` has no `setgroups()` there.
     pub fn as_user(mut self, user: User) -> Self {
         self.user = user;
         self
     }
 
-    /// Group to be set after going daemon
+    /// Group to be set after going daemon. See [`Self::as_user()`] for the supplementary groups.
     pub fn as_group(mut self, group: Group) -> Self {
         self.group = group;
         self
@@ -324,6 +328,13 @@ impl Daemonizr {
         if let Err(e) = setsid() {
             return Err(DaemonizrError::FailedToSetsid(e.to_string()));
         }
+
+        // setgroups(): a process that is root and becomes another user or group keeps the
+        // supplementary groups of root, and with them the access to files of these groups.
+        // Only root may change them, and they must be changed while it is still root, so before
+        // setgid() and setuid().
+        let (Group::Id(target_gid), User::Id(target_uid)) = (&self.group, &self.user);
+        drop_supplementary_groups(geteuid(), getegid(), *target_uid, *target_gid)?;
 
         // setgid()
         match self.group {
@@ -674,6 +685,45 @@ impl Error for DaemonizrError {
     }
 }
 
+/// Replaces the supplementary groups of the process by the one group `gid`.
+#[cfg(not(target_vendor = "apple"))]
+fn clear_groups(gid: Gid) -> nix::Result<()> {
+    nix::unistd::setgroups(&[gid])
+}
+
+/// The `nix` crate has no `setgroups()` for Apple targets, and the crate does not use `unsafe`
+/// code for anything but `fork()`. So the supplementary groups are not changed there.
+#[cfg(target_vendor = "apple")]
+fn clear_groups(_gid: Gid) -> nix::Result<()> {
+    Ok(())
+}
+
+/// Drops the supplementary groups of the process, if `must_clear_groups()` says so.
+fn drop_supplementary_groups(
+    euid: Uid,
+    egid: Gid,
+    target_uid: u32,
+    target_gid: u32,
+) -> Result<(), DaemonizrError> {
+    if must_clear_groups(euid, egid, target_uid, target_gid)
+        && let Err(e) = clear_groups(Gid::from_raw(target_gid))
+    {
+        return Err(DaemonizrError::FailedToSetGroup(
+            target_gid,
+            format!("cannot clear the supplementary groups: {e}"),
+        ));
+    }
+    Ok(())
+}
+
+/// Whether the supplementary groups must be dropped: the process is root and the daemon is
+/// not root with the group of the process, which is the case when it switches to another user
+/// or group. For a process that is not root, `setgroups()` is not allowed, and `setuid()` and
+/// `setgid()` fail on their own when they ask for another user or group.
+fn must_clear_groups(euid: Uid, egid: Gid, target_uid: u32, target_gid: u32) -> bool {
+    euid.is_root() && (target_uid != euid.as_raw() || target_gid != egid.as_raw())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -790,5 +840,56 @@ mod tests {
             matches!(result, Err((_, nix::errno::Errno::EWOULDBLOCK))),
             "expected EWOULDBLOCK when file is already locked, got {result:?}"
         );
+    }
+
+    #[test]
+    fn groups_are_cleared_when_root_switches_the_user_or_the_group() {
+        let root = Uid::from_raw(0);
+        let wheel = Gid::from_raw(0);
+        assert!(must_clear_groups(root, wheel, 1000, 0));
+        assert!(must_clear_groups(root, wheel, 0, 1000));
+        assert!(must_clear_groups(root, wheel, 1000, 1000));
+        assert!(must_clear_groups(root, Gid::from_raw(5), 0, 0));
+    }
+
+    #[test]
+    fn groups_are_kept_when_root_stays_root() {
+        assert!(!must_clear_groups(Uid::from_raw(0), Gid::from_raw(0), 0, 0));
+    }
+
+    #[test]
+    fn groups_are_not_touched_when_the_process_is_not_root() {
+        let user = Uid::from_raw(1000);
+        let group = Gid::from_raw(1000);
+        assert!(!must_clear_groups(user, group, 1000, 1000));
+        // Another user is refused by setuid(), and there is nothing to clear before it.
+        assert!(!must_clear_groups(user, group, 0, 0));
+    }
+
+    #[test]
+    fn nothing_is_dropped_when_the_groups_are_kept() {
+        let user = Uid::from_raw(1000);
+        let group = Gid::from_raw(1000);
+        assert!(drop_supplementary_groups(user, group, 1000, 1000).is_ok());
+    }
+
+    /// The process of the test is not root, so the call that is asked for fails. As root it
+    /// would succeed and change the groups of the test process, so the test does nothing then.
+    #[test]
+    #[cfg(not(target_vendor = "apple"))]
+    fn a_failure_to_drop_the_groups_is_reported() {
+        if geteuid().is_root() {
+            return;
+        }
+        let result = drop_supplementary_groups(Uid::from_raw(0), Gid::from_raw(0), 1000, 1000);
+        match result {
+            Err(DaemonizrError::FailedToSetGroup(1000, message)) => {
+                assert!(
+                    message.contains("cannot clear the supplementary groups"),
+                    "{message}"
+                );
+            }
+            other => panic!("unexpected result: {other:?}"),
+        }
     }
 }
