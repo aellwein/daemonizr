@@ -19,6 +19,8 @@ A daemon is configured with the builder methods of `Daemonizr`. Start with `Daem
 
 Standard input of the daemon always points to `/dev/null`. `Close` points the stream to `/dev/null` as well. `Redirect` opens the file when the daemon starts, and a relative path is relative to the working directory.
 
+A relative path in `pidfile()`, `stdout()` and `stderr()` is joined with the working directory at the moment of the call. Call `work_dir()` first, or the path is resolved against the directory that was the working directory before.
+
 `work_dir()` and `umask()` check their argument and return a `Result`. The other methods return the context, and a problem with their value shows up when `spawn()` runs.
 
 `Daemonizr::new()` panics if it cannot find the current directory or the current user.
