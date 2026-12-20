@@ -1,3 +1,5 @@
 /target
 Cargo.lock
+# The fuzz crate is a binary workspace: its lockfile keeps the fuzz builds reproducible.
+!/fuzz/Cargo.lock
 .vscode/

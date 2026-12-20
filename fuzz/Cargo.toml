@@ -1,0 +1,31 @@
+[package]
+name = "daemonizr-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4.13"
+nix = { version = "0.32.0", features = ["fs"] }
+daemonizr = { path = ".." }
+
+# A separate workspace, so the fuzz crate does not join the workspace of the library.
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "search_pidfile"
+path = "fuzz_targets/search_pidfile.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "options"
+path = "fuzz_targets/options.rs"
+test = false
+doc = false
+bench = false
