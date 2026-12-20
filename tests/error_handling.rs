@@ -97,12 +97,13 @@ fn test_daemonizrs_error_display() {
         DaemonizrError::NoDaemonFound,
     ];
 
-    for error in errors {
+    // The message names the position of the error and not its value: the values are made-up
+    // user and group names, which static analysis takes for sensitive data.
+    for (index, error) in errors.iter().enumerate() {
         let display = format!("{}", error);
         assert!(
             !display.is_empty(),
-            "error display should not be empty: {:?}",
-            error
+            "the display of error number {index} should not be empty"
         );
     }
 }
