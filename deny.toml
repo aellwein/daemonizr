@@ -1,0 +1,29 @@
+# Policy for the dependencies of daemonizr, checked by cargo-deny in
+# .github/workflows/dependencies.yml. The policy is described in SECURITY.md and in
+# docs/development.md.
+
+[graph]
+all-features = true
+
+[advisories]
+# Known vulnerabilities and unmaintained crates in the RustSec database fail the check, and so
+# does a yanked version.
+yanked = "deny"
+unmaintained = "all"
+ignore = []
+
+[licenses]
+# Only these permissive licenses are accepted for the crate and its dependencies. A dependency
+# with another license fails the check. Add a license here only in a reviewed change.
+allow = ["MIT", "Apache-2.0"]
+confidence-threshold = 0.9
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+
+[sources]
+# Crates come from crates.io only.
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

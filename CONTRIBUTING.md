@@ -39,7 +39,7 @@ The helper binaries in `src/bin/` are test code and are left out of the report. 
 1. Create a branch from `main`.
 2. Make the change, with tests and documentation where needed.
 3. Open a pull request against `main` and describe what changed and why. If it has more than one commit, list them.
-4. All checks must pass before it is merged: the build on Linux and macOS (format, clippy and tests), `coverage`, and CodeQL.
+4. All checks must pass before it is merged: the build on Linux and macOS (format, clippy and tests), `coverage`, the check of the dependencies, and CodeQL.
 
 Pull requests are merged with **rebase** or **squash**, never with a merge commit, and the branch is deleted after the merge. Force pushes to `main` are not allowed.
 
