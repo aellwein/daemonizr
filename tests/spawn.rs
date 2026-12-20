@@ -10,7 +10,7 @@ use nix::unistd::{getgid, getuid};
 use std::{
     collections::HashMap,
     fs,
-    os::unix::fs::PermissionsExt,
+    os::unix::fs::{PermissionsExt, symlink},
     path::{Path, PathBuf},
     process::{self, Command, Output, Stdio},
     thread::sleep,
@@ -464,4 +464,78 @@ fn the_umask_of_the_caller_is_the_same_after_an_error() {
         message.contains("umask_after_error=22"),
         "the umask of the caller must be restored. stderr: {message}"
     );
+}
+
+#[test]
+fn a_pid_file_that_is_a_symbolic_link_is_not_followed() {
+    let scratch = Scratch::new("pid-file-link");
+    // An attacker has planted a link with the name of the PID file, that points to a file of
+    // somebody else. The daemon must neither lock nor write it.
+    let target = scratch.path("victim.txt");
+    fs::write(&target, "precious").unwrap();
+    symlink(&target, scratch.pidfile()).unwrap();
+
+    let output = run_helper(&scratch, &[]);
+
+    assert_eq!(output.status.code(), Some(1));
+    let message = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        message.contains("failed to create pid file"),
+        "stderr: {message}"
+    );
+    assert_eq!(fs::read_to_string(&target).unwrap(), "precious");
+    assert!(!scratch.path("report.txt").exists(), "no daemon may start");
+}
+
+#[test]
+fn a_redirect_file_that_is_a_symbolic_link_is_not_followed() {
+    for stream in ["stdout", "stderr"] {
+        let scratch = Scratch::new(&format!("{stream}-link"));
+        let target = scratch.path("victim.txt");
+        fs::write(&target, "precious").unwrap();
+        symlink(&target, scratch.path("log.txt")).unwrap();
+
+        // The link is found after the fork, so the helper writes the error to a file.
+        let output = run_helper(
+            &scratch,
+            &[
+                &format!("--{stream}"),
+                "log.txt",
+                "--error-file",
+                "error.txt",
+            ],
+        );
+        assert!(output.status.success());
+
+        wait_for("the daemon to report the error", || {
+            contains(
+                &scratch.path("error.txt"),
+                &format!("failed to reopen {stream}"),
+            )
+        });
+        wait_for("the daemon to release the lock", || {
+            scratch.search().is_err()
+        });
+        assert_eq!(fs::read_to_string(&target).unwrap(), "precious");
+    }
+}
+
+#[test]
+fn a_directory_of_the_pid_file_may_be_a_symbolic_link() {
+    let scratch = Scratch::new("directory-link");
+    // Only the last component is checked, so a PID file below a linked directory still works,
+    // as in `/var/run`, which is a link on some systems.
+    let real = scratch.path("real");
+    fs::create_dir(&real).unwrap();
+    symlink(&real, scratch.path("linked")).unwrap();
+    let pidfile = scratch.path("linked/daemon.pid");
+
+    let output = run_helper_with_pidfile(&scratch, &pidfile, &[]);
+
+    assert!(output.status.success(), "stderr: {:?}", output.stderr);
+    wait_for("the daemon to write its report", || {
+        scratch.path("report.txt").exists()
+    });
+    assert!(real.join("daemon.pid").exists());
+    fs::write(scratch.path("stop"), "").unwrap();
 }

@@ -174,6 +174,10 @@ impl Daemonizr {
     ///
     /// The relative path is joined with the working directory when this method is called, so call
     /// [`Self::work_dir()`] before it.
+    ///
+    /// The last component of the path must not be a symbolic link: [`Self::spawn()`] opens the
+    /// file with `O_NOFOLLOW` and fails with [`DaemonizrError::FailedCreatePidfile`] otherwise.
+    /// Symbolic links in the directories of the path are followed.
     pub fn pidfile(mut self, pidfile: PathBuf) -> Self {
         self.pidfile = if pidfile.is_relative() {
             self.work_dir.clone().join(pidfile)
@@ -187,6 +191,10 @@ impl Daemonizr {
     ///
     /// A relative path is joined with the working directory when this method is called, so call
     /// [`Self::work_dir()`] before it.
+    ///
+    /// The last component of the path must not be a symbolic link: the file is opened with
+    /// `O_NOFOLLOW`, and [`Self::spawn()`] fails in the daemon with
+    /// [`DaemonizrError::FailedToReopen`] otherwise.
     pub fn stdout(mut self, s: Stdout) -> Self {
         self.stdout = match s {
             Stdout::Close => s,
@@ -205,6 +213,10 @@ impl Daemonizr {
     ///
     /// A relative path is joined with the working directory when this method is called, so call
     /// [`Self::work_dir()`] before it.
+    ///
+    /// The last component of the path must not be a symbolic link: the file is opened with
+    /// `O_NOFOLLOW`, and [`Self::spawn()`] fails in the daemon with
+    /// [`DaemonizrError::FailedToReopen`] otherwise.
     pub fn stderr(mut self, s: Stderr) -> Self {
         self.stderr = match s {
             Stderr::Close => s,
@@ -262,13 +274,16 @@ impl Daemonizr {
         // descriptor that refers to the file description has been closed – i.e. when
         // the daemon process terminates (normally or via a crash).
         //
+        // The file is opened with O_NOFOLLOW, so a symbolic link that another user has planted
+        // with the name of the PID file is not followed and the open fails (ELOOP).
+        //
         // The PID file is created under the umask of the daemon, like the files that stdout
         // and stderr are redirected to. The umask of the caller is put back at once, so it is
         // the same after an error as it was before the call.
         let caller_umask = umask(self.umask);
         let opened = open(
             &self.pidfile,
-            OFlag::O_CREAT | OFlag::O_RDWR,
+            OFlag::O_CREAT | OFlag::O_RDWR | OFlag::O_NOFOLLOW,
             Mode::from_bits(0o666).expect("invalid mode 0o666"),
         );
         umask(caller_umask);
@@ -361,7 +376,7 @@ impl Daemonizr {
             Stdout::Redirect(ref f) => {
                 let out_fd = open(
                     f,
-                    OFlag::O_CREAT | OFlag::O_RDWR | OFlag::O_APPEND,
+                    OFlag::O_CREAT | OFlag::O_RDWR | OFlag::O_APPEND | OFlag::O_NOFOLLOW,
                     Mode::from_bits(0o666).expect("invalid mode 0o666"),
                 )
                 .map_err(|e| DaemonizrError::FailedToReopen("stdout".to_owned(), e.to_string()))?;
@@ -379,7 +394,7 @@ impl Daemonizr {
             Stderr::Redirect(ref f) => {
                 let err_fd = open(
                     f,
-                    OFlag::O_CREAT | OFlag::O_RDWR | OFlag::O_APPEND,
+                    OFlag::O_CREAT | OFlag::O_RDWR | OFlag::O_APPEND | OFlag::O_NOFOLLOW,
                     Mode::from_bits(0o666).expect("invalid mode 0o666"),
                 )
                 .map_err(|e| DaemonizrError::FailedToReopen("stderr".to_owned(), e.to_string()))?;
