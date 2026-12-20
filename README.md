@@ -88,7 +88,9 @@ See [docs/development.md](docs/development.md) for formatting, linting and cover
 ## Contributing and security
 
 - [Contributing](CONTRIBUTING.md): how to report bugs, what a change needs and how to open a pull request.
-- [Security policy](SECURITY.md): how to report a vulnerability in private.
+- [Security policy](SECURITY.md): how to report a vulnerability in private, which versions are supported and how secrets are handled.
+- [Governance](GOVERNANCE.md): who maintains the project, the roles and how access is given.
+- [Security assessment](docs/security-assessment.md) and [verifying a release](docs/verifying-releases.md).
 
 ## License
 

@@ -56,6 +56,8 @@ The workflow needs the repository secrets `CARGO_REGISTRY_TOKEN` (a crates.io to
 
 A version on crates.io cannot be deleted, only yanked, so check the pull request of step 1 carefully. If a job after the publication fails, run the workflow again: publishing is skipped when the version is already on crates.io.
 
+Who decides, and how access is given to a new collaborator, is in [GOVERNANCE.md](GOVERNANCE.md).
+
 ## Licensing
 
 By contributing, you agree that your contribution is licensed under the [MIT License](LICENSE).
