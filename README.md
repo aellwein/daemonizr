@@ -4,7 +4,7 @@
 [![Crates.io](https://img.shields.io/crates/v/daemonizr)](https://crates.io/crates/daemonizr)
 [![Documentation](https://docs.rs/daemonizr/badge.svg)](https://docs.rs/daemonizr)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/aellwein/daemonizr/badge)](https://scorecard.dev/viewer/?uri=github.com/aellwein/daemonizr)
-[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18432/badge)](https://www.bestpractices.dev/projects/18432)
+[![OpenSSF Baseline](https://www.bestpractices.dev/projects/18432/baseline)](https://www.bestpractices.dev/projects/18432)
 [![codecov](https://codecov.io/gh/aellwein/daemonizr/graph/badge.svg?token=S2WMR5EEAE)](https://codecov.io/gh/aellwein/daemonizr)
 [![License](https://img.shields.io/crates/l/daemonizr)](LICENSE)
 
