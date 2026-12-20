@@ -14,7 +14,7 @@ For security problems, do not open a public issue. Follow [SECURITY.md](SECURITY
 - **Keep clippy clean.** Run `cargo clippy --all-targets --all-features -- -D warnings` and fix every warning. The project keeps zero warnings.
 - **Keep the tests passing.** Run `cargo test --all-features`. CI runs the tests on Linux and macOS on every push, so keep the code free of platform assumptions.
 - **Document the code.** Every public item needs a doc comment. When a change affects what an item does, its defaults, its errors or its guarantees, update the doc comments in the same pull request, so the documentation on docs.rs stays true. Say why, not only what: a reader should be able to use the item without reading its source. Examples in doc comments are compiled by `cargo test`, so keep them working. Check the result with `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features`.
-- **Add tests for behavior changes.** Write them in the `tests/` folder. A test that needs a lock holder or a running daemon starts the helper binary `src/bin/pid_lock_helper.rs`. Give every test its own PID file, in the system temporary directory and with the process id in its name, because tests run in parallel, and make sure it stops the processes it started.
+- **Add tests for behavior changes.** Write them in the `tests/` folder. A test that needs a lock holder starts the helper binary `src/bin/pid_lock_helper.rs`. A test of `spawn()`, which forks, starts `src/bin/spawn_helper.rs`, which becomes a daemon and reports about itself. Give every test its own PID file, in the system temporary directory and with the process id in its name, because tests run in parallel, and make sure it stops the processes it started.
 - **Fuzz what comes from outside.** The contents of the PID file and the values of the options are fuzzed, see [docs/development.md](docs/development.md). If a change handles a new kind of input, extend the targets in `fuzz/fuzz_targets/` and add a seed to `fuzz/seed_corpus/`. `cargo test` runs the seeds.
 - **Test the refusals.** For every check that refuses an input, such as a working directory that is not absolute or a PID file that is locked, add a test that fails when the check is removed.
 - **Keep `unsafe` out.** The crate has `unsafe` code only for `fork`, which cannot be avoided. Do not add more. If you think you need to, explain why in the pull request.
@@ -29,10 +29,10 @@ For security problems, do not open a public issue. Follow [SECURITY.md](SECURITY
 CI measures coverage with `cargo-llvm-cov` and uploads it to Codecov. To see it locally, install `cargo-llvm-cov` and run:
 
 ```sh
-cargo llvm-cov --all-features --ignore-filename-regex pid_lock_helper
+cargo llvm-cov --all-features --ignore-filename-regex src/bin/
 ```
 
-The report shows that `Daemonizr::spawn()` is not covered: no test calls it yet. The tests use the helper binary in place of a daemon, and check the lock and `search()` around it. A test that runs a small program which calls `spawn()`, and checks its PID file, its streams and its exit, would close this gap and is a welcome contribution.
+The helper binaries in `src/bin/` are test code and are left out of the report. Doctests are not part of it. New code should come with tests that cover its branches, in particular the error paths.
 
 ## Pull requests
 

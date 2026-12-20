@@ -12,7 +12,10 @@ cargo build
 cargo test
 ```
 
-The integration tests in `tests/` start real daemons and check the PID file and its lock. They use the helper binary `src/bin/pid_lock_helper.rs`, which holds a lock on a PID file until the test ends. The helper exists only for the tests and is not part of the API.
+The integration tests in `tests/` start real daemons and check the PID file and its lock. They use two helper binaries in `src/bin/`, which exist only for the tests and are not part of the API:
+
+- `pid_lock_helper` holds a lock on a PID file until the test ends. It stands in for a daemon when the test is about the lock and `search()`.
+- `spawn_helper` calls `Daemonizr::spawn()` for real and becomes a daemon, because `spawn()` forks and cannot be called in the test process. The daemon writes a report about itself, with its session, umask, working directory, user and standard input. The tests check it, the PID file and the redirected streams. A test ends the daemon by creating a `stop` file in its working directory, so that it exits normally and releases its lock.
 
 Run the example:
 
@@ -36,10 +39,10 @@ Coverage is measured with [cargo-llvm-cov](https://github.com/taiki-e/cargo-llvm
 ```sh
 cargo install cargo-llvm-cov
 rustup component add llvm-tools-preview
-cargo llvm-cov --all-features --ignore-filename-regex pid_lock_helper
+cargo llvm-cov --all-features --ignore-filename-regex src/bin/
 ```
 
-The helper binary is left out of the report, because it is test code. The report shows `Daemonizr::spawn()` as not covered: no test calls it yet. The tests use the helper binary in place of a daemon, and check the lock and `search()` around it. See [CONTRIBUTING.md](../CONTRIBUTING.md).
+The helper binaries in `src/bin/` are left out of the report, because they are test code. The daemons that `spawn_helper` starts end normally, so that the code that runs in them is counted.
 
 ## Fuzzing
 

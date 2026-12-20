@@ -168,6 +168,9 @@ impl Daemonizr {
 
     /// Path for the pidfile. If path is a relative path, it is assumed
     /// to be relative to the working directory.
+    ///
+    /// The relative path is joined with the working directory when this method is called, so call
+    /// [`Self::work_dir()`] before it.
     pub fn pidfile(mut self, pidfile: PathBuf) -> Self {
         self.pidfile = if pidfile.is_relative() {
             self.work_dir.clone().join(pidfile)
@@ -178,6 +181,9 @@ impl Daemonizr {
     }
 
     /// Set behaviour for standard output: close or redirect to the given path.
+    ///
+    /// A relative path is joined with the working directory when this method is called, so call
+    /// [`Self::work_dir()`] before it.
     pub fn stdout(mut self, s: Stdout) -> Self {
         self.stdout = match s {
             Stdout::Close => s,
@@ -193,6 +199,9 @@ impl Daemonizr {
     }
 
     /// Set behaviour for standard error: close or redirect to the given path.
+    ///
+    /// A relative path is joined with the working directory when this method is called, so call
+    /// [`Self::work_dir()`] before it.
     pub fn stderr(mut self, s: Stderr) -> Self {
         self.stderr = match s {
             Stderr::Close => s,

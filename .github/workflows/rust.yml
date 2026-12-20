@@ -45,7 +45,7 @@ jobs:
         run: cargo test --verbose
 
   # Measures test coverage and uploads it to Codecov. The token is read from the repository
-  # secret CODECOV_TOKEN. The helper binary of the tests is test code and is left out of the
+  # secret CODECOV_TOKEN. The helper binaries of the tests, in src/bin/, are test code and are left out of the
   # report.
   coverage:
     name: coverage
@@ -74,7 +74,7 @@ jobs:
           tool: cargo-llvm-cov
 
       - name: Generate coverage report
-        run: cargo llvm-cov --all-features --ignore-filename-regex pid_lock_helper --lcov --output-path lcov.info
+        run: cargo llvm-cov --all-features --ignore-filename-regex src/bin/ --lcov --output-path lcov.info
 
       - name: Upload coverage report
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
