@@ -4,6 +4,12 @@ All notable changes to daemonizr are listed here, newest first. The format follo
 
 Versions marked **yanked** were withdrawn from crates.io. They stay listed because they were released. Use the latest version.
 
+## Unreleased
+
+### Security
+
+- `spawn()` no longer follows a symbolic link in the last component of the path of the PID file, or of a file that `stdout()` or `stderr()` redirect to. In a directory that other users can write to, such as `/tmp`, an attacker could plant a link with that name, and the daemon would lock, truncate and write into the target of the link. The files are opened with `O_NOFOLLOW` now. A path that is a symbolic link is refused with `FailedCreatePidfile` for the PID file and with `FailedToReopen` for a redirect file. This is a change for programs that use a symbolic link as the PID file or as the output file on purpose: they must give the path of the real file. Symbolic links in the directories of a path still work. Fixes #58.
+
 ## 0.1.11 - 2026-12-20
 
 ### Fixed

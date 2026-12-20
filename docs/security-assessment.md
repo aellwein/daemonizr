@@ -41,7 +41,7 @@ There is no network, no input from a remote party, and no parsing apart from the
 
 ## Threats
 
-For each threat: what could happen, what the crate or the project does, and what is left over. Items 3 to 5 are gaps that the crate does not close today. Their workarounds are for the application.
+For each threat: what could happen, what the crate or the project does, and what is left over. Items 4 and 5 are gaps that the crate does not close today. Their workarounds are for the application.
 
 ### 1. A second instance runs next to the first
 
@@ -57,9 +57,11 @@ Left over: the process that holds the lock decides what the file says. `search()
 
 ### 3. A planted link in the directory of the PID file
 
-The PID file is opened with `O_CREAT` and without `O_NOFOLLOW`, and it is opened before the privileges are dropped. In a directory where other users can create files, for example `/tmp`, a local attacker can plant a symbolic link with the name of the PID file. The daemon then locks, truncates and writes into the target of the link, with the rights it had at the time of the open. The files that `stdout()` and `stderr()` redirect to are opened without `O_NOFOLLOW` as well, but after the privileges are dropped.
+In a directory where other users can create files, for example `/tmp`, a local attacker can plant a symbolic link with the name of the PID file, or of a file that `stdout()` or `stderr()` redirect to. If the link were followed, the daemon would lock, truncate and write into the target of the link. For the PID file that happens with the rights that the daemon has before it drops its privileges.
 
-What is done: nothing in the crate. Keep the PID file and the output files in a directory that no other user can write to, for example `/run/<name>`.
+What is done: `spawn()` opens the PID file and the redirect files with `O_NOFOLLOW`. A path whose last component is a symbolic link is refused: the open fails with `FailedCreatePidfile` for the PID file, and with `FailedToReopen` for a redirect file. The tests plant a link and check that its target stays untouched.
+
+Left over: only the last component of a path is checked. A symbolic link in a directory of the path is still followed, as the directory `/var/run` is a link on some systems. Another user can still create a regular file with the name of the PID file in a shared directory, and so make `spawn()` fail or hold the lock, see threat 1. Keep the files in a directory that no other user can write to, for example `/run/<name>`.
 
 ### 4. Supplementary groups are kept
 
@@ -97,15 +99,15 @@ Left over: the maintainer is one person. The secrets and the signing key are kep
 
 ## Summary
 
-| Risk                           | Level  | Handled by                          |
-| ------------------------------ | ------ | ----------------------------------- |
-| Second instance                | low    | the crate (advisory lock)           |
-| Wrong PID                      | low    | the crate (lock before contents)    |
-| Link in a shared directory (3) | medium | the application (private directory) |
-| Supplementary groups kept (4)  | medium | the application (`setgroups`)       |
-| Inherited descriptors (5)      | low    | the application                     |
-| Files that are too open (6)    | low    | the crate (umask), the application  |
-| Fork with threads (7)          | low    | the application                     |
-| Supply chain (9)               | low    | the project                         |
+| Risk                           | Level  | Handled by                         |
+| ------------------------------ | ------ | ---------------------------------- |
+| Second instance                | low    | the crate (advisory lock)          |
+| Wrong PID                      | low    | the crate (lock before contents)   |
+| Link in a shared directory (3) | low    | the crate (`O_NOFOLLOW`)           |
+| Supplementary groups kept (4)  | medium | the application (`setgroups`)      |
+| Inherited descriptors (5)      | low    | the application                    |
+| Files that are too open (6)    | low    | the crate (umask), the application |
+| Fork with threads (7)          | low    | the application                    |
+| Supply chain (9)               | low    | the project                        |
 
 Reports of problems that are not in this page are welcome, see [SECURITY.md](../SECURITY.md).
