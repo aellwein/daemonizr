@@ -43,6 +43,19 @@ The helper binaries in `src/bin/` are test code and are left out of the report. 
 
 Pull requests are merged with **rebase** or **squash**, never with a merge commit, and the branch is deleted after the merge. Force pushes to `main` are not allowed.
 
+## Releasing
+
+Releases are made by the maintainers. A release is a version tag, and the [release workflow](.github/workflows/release.yml) does the rest.
+
+1. Open a pull request that sets `version` in `Cargo.toml` and renames the `## Unreleased` section of [CHANGELOG.md](CHANGELOG.md) to `## <version> - <date>`, with the date of the release. Merge it.
+2. Create a signed, annotated tag on the merge commit on `main`, named exactly like the version, for example `git tag -s 0.1.11 -m "0.1.11"`, and push it.
+3. The workflow refuses the release unless the tag is SemVer, matches `Cargo.toml` and the changelog, is on `main`, and has a signature that GitHub verifies. Then it runs the checks on Linux and macOS and signs the crate. The publication to crates.io waits for the approval of a reviewer of the `crates-io` environment. After it, the workflow creates a **draft** GitHub release. The draft has the crate, its GPG and Sigstore signatures, the SLSA provenance and the notes from the changelog.
+4. Check the draft and publish it.
+
+The workflow needs the repository secrets `CARGO_REGISTRY_TOKEN` (a crates.io token that may publish this crate), `GPG_PRIVATE_KEY` and `GPG_PASSPHRASE`. The token is only read by the job in the `crates-io` environment, which requires a manual approval.
+
+A version on crates.io cannot be deleted, only yanked, so check the pull request of step 1 carefully. If a job after the publication fails, run the workflow again: publishing is skipped when the version is already on crates.io.
+
 ## Licensing
 
 By contributing, you agree that your contribution is licensed under the [MIT License](LICENSE).

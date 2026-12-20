@@ -1,0 +1,347 @@
+name: Release
+
+# Runs when a version tag is pushed, for example 0.1.0. The tag is the release version and must
+# be SemVer. The release is made of these steps, and a failed step stops the ones after it:
+#
+#   check_tag  the tag is SemVer, matches Cargo.toml and CHANGELOG.md, is on main and is signed
+#   checks     format, clippy, tests, documentation and a dry run of the publication
+#   package    builds the crate and signs it (GPG and Sigstore)
+#   publish    publishes the crate to crates.io
+#   release    creates the GitHub release as a draft, with the signed crate attached
+#   provenance creates the SLSA provenance for the crate, and attach_provenance adds it to the
+#              release
+#
+# The release stays a draft. Publish it by hand after you have looked at the assets.
+#
+# Secrets (repository settings):
+#   CARGO_REGISTRY_TOKEN  a crates.io API token that is allowed to publish this crate. It is
+#                         read only by the publish job, which runs in the `crates-io` environment.
+#   GPG_PRIVATE_KEY       the private key that signs the crate, and
+#   GPG_PASSPHRASE        its passphrase.
+on:
+  push:
+    tags:
+      - '[0-9]*.[0-9]*.[0-9]*'
+
+env:
+  CARGO_TERM_COLOR: always
+  CRATE: daemonizr
+
+permissions:
+  contents: read
+
+# A second run for the same tag would publish twice.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check_tag:
+    name: check the tag
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The whole history, to check that the tag is on main.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Read the version from the tag
+        id: version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          if ! echo "$TAG" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "::error::tag '$TAG' is not a SemVer version, for example 1.2.3"
+            exit 1
+          fi
+          echo "version=$TAG" >> "$GITHUB_OUTPUT"
+
+      # A release with the wrong version in Cargo.toml would publish another version than the tag
+      # says, and one without a dated changelog entry would have no release notes.
+      - name: Check the tag against the crate and the changelog
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          crate_version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          if [ "$crate_version" != "$VERSION" ]; then
+            echo "::error::Cargo.toml has version '$crate_version', but the tag is '$VERSION'"
+            exit 1
+          fi
+          if ! awk -v v="$VERSION" '$1 == "##" && $2 == v && $3 == "-" && $4 ~ /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/ { found = 1 } END { exit !found }' CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no entry '## $VERSION - YYYY-MM-DD'"
+            exit 1
+          fi
+
+      # Only what has been reviewed and merged is released.
+      - name: Check that the tag is on main
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::the tagged commit is not on main"
+            exit 1
+          fi
+
+      # The tag must be annotated, and GitHub must be able to verify its signature.
+      - name: Check that the tag is signed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          read -r type sha < <(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}" --jq '.object.type + " " + .object.sha')
+          if [ "$type" != "tag" ]; then
+            echo "::error::the tag '$TAG' is not an annotated tag. Create it with git tag -s"
+            exit 1
+          fi
+          read -r verified reason < <(gh api "repos/${GITHUB_REPOSITORY}/git/tags/${sha}" --jq '(.verification.verified | tostring) + " " + .verification.reason')
+          if [ "$verified" != "true" ]; then
+            echo "::error::GitHub cannot verify the signature of the tag '$TAG' (reason: $reason)"
+            exit 1
+          fi
+
+  # daemonizr is for Unix, so the checks run on Linux and on macOS.
+  checks:
+    name: checks on ${{ matrix.os }}
+    needs: check_tag
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: true
+      matrix:
+        os: [ubuntu-latest, macos-26]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Pinned to master, as the action's README recommends for an explicit toolchain input.
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+          components: rustfmt, clippy
+
+      # No cache is restored here, so a release is built from the sources alone.
+      - name: Format
+        run: cargo fmt --all -- --check
+
+      - name: Clippy
+        run: cargo clippy --all-targets --all-features -- -D warnings
+
+      - name: Test
+        run: cargo test --all-features
+
+      - name: Docs
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: cargo doc --all-features --no-deps
+
+      # Packages the crate and builds it from the package, the way crates.io users get it.
+      - name: Dry run of the publication
+        run: cargo publish --dry-run
+
+  # Builds the crate once and signs it. This runs before the publication on purpose: a problem
+  # with the signing key stops the release before anything is published.
+  package:
+    name: package and sign
+    needs: [check_tag, checks]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # For the keyless Sigstore signature.
+      id-token: write
+    outputs:
+      hashes: ${{ steps.subjects.outputs.hashes }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+
+      - name: Package the crate
+        env:
+          VERSION: ${{ needs.check_tag.outputs.version }}
+        run: |
+          cargo package
+          mkdir dist
+          cp "target/package/${CRATE}-${VERSION}.crate" dist/
+
+      # Digest of the crate, in the format the provenance job expects (sha256sum output, base64 encoded).
+      - name: Hash the crate for provenance
+        id: subjects
+        env:
+          VERSION: ${{ needs.check_tag.outputs.version }}
+        run: |
+          cd dist
+          echo "hashes=$(sha256sum "${CRATE}-${VERSION}.crate" | base64 -w0)" >> "$GITHUB_OUTPUT"
+
+      - name: Import GPG key
+        id: gpg
+        uses: crazy-max/ghaction-import-gpg@a5df6135843fedd691afbe38f541d68ee155b7fb # v7.1.0
+        with:
+          gpg_private_key: ${{ secrets.GPG_PRIVATE_KEY }}
+          passphrase: ${{ secrets.GPG_PASSPHRASE }}
+
+      - name: Sign the crate
+        env:
+          VERSION: ${{ needs.check_tag.outputs.version }}
+          GPG_KEY: ${{ steps.gpg.outputs.name }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: |
+          crate="dist/${CRATE}-${VERSION}.crate"
+          printf '%s' "${GPG_PASSPHRASE}" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 \
+            --local-user "${GPG_KEY}" --armor --detach-sign --output "${crate}.asc" "${crate}"
+          gpg --batch --verify "${crate}.asc" "${crate}"
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      # Keyless signature bundle, verifiable against this workflow's identity in GitHub Actions.
+      - name: Sign the crate with Sigstore
+        env:
+          VERSION: ${{ needs.check_tag.outputs.version }}
+        run: |
+          crate="dist/${CRATE}-${VERSION}.crate"
+          cosign sign-blob --yes --bundle "${crate}.sigstore.json" "${crate}"
+
+      - name: Upload the signed crate
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: crate
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+
+  # Publishes to crates.io. The job runs in the `crates-io` environment, which is the place to
+  # require a manual approval, and the token is not available to any other job.
+  #
+  # A crate can only be published with a token the first time. After that, crates.io supports
+  # trusted publishing: configure this workflow as the trusted publisher of the crate, give this
+  # job `id-token: write`, get a short-lived token with rust-lang/crates-io-auth-action, and
+  # delete the CARGO_REGISTRY_TOKEN secret.
+  publish:
+    name: publish to crates.io
+    needs: [check_tag, package]
+    runs-on: ubuntu-latest
+    environment: crates-io
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+
+      # Running the workflow again after a later job failed must not fail here, because a version
+      # cannot be published twice.
+      - name: Publish the crate
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+          VERSION: ${{ needs.check_tag.outputs.version }}
+        run: |
+          status=$(curl -s -o /dev/null -w '%{http_code}' -A "${CRATE}-release-workflow" "https://crates.io/api/v1/crates/${CRATE}/${VERSION}")
+          if [ "$status" = "200" ]; then
+            echo "Version ${VERSION} is already on crates.io, nothing to publish."
+          else
+            cargo publish
+          fi
+
+  # Creates the GitHub release as a draft, with the notes from the changelog and the signed crate.
+  # The release is published by hand. An existing draft or release for the tag is reused.
+  release:
+    name: GitHub release
+    needs: [check_tag, package, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download the signed crate
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: crate
+          path: dist
+
+      # The notes are the section of the changelog for this version, without its heading.
+      - name: Read the release notes from the changelog
+        env:
+          VERSION: ${{ needs.check_tag.outputs.version }}
+        run: |
+          awk -v v="$VERSION" '
+            $1 == "##" && $2 == v { found = 1; next }
+            found && $1 == "##" { exit }
+            found { print }
+          ' CHANGELOG.md > notes.md
+          if [ ! -s notes.md ]; then
+            echo "::error::the changelog entry for ${VERSION} is empty"
+            exit 1
+          fi
+
+      - name: Create the release and attach the signed crate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.check_tag.outputs.version }}
+        run: |
+          gh release view "${VERSION}" > /dev/null 2>&1 || gh release create "${VERSION}" --verify-tag --draft --title "${VERSION}" --notes-file notes.md
+          gh release upload "${VERSION}" "dist/${CRATE}-${VERSION}.crate" "dist/${CRATE}-${VERSION}.crate.asc" "dist/${CRATE}-${VERSION}.crate.sigstore.json" --clobber
+
+  # SLSA provenance for the crate, as a workflow artifact (an *.intoto.jsonl file).
+  # Pinned by commit SHA (v2.1.0). The generator is compiled from source because a
+  # downloaded generator is looked up by tag, which a SHA pin does not provide.
+  #
+  # The generator must not upload to the release itself (upload-assets). It looks the release
+  # up by its tag, and GitHub does not find a draft release by tag. So it would create a second,
+  # public release that has only the provenance, next to the draft. The attach_provenance job
+  # adds the file to the draft instead.
+  provenance:
+    name: provenance
+    needs: [check_tag, package, release]
+    # The generator's own jobs ask for contents: write, and a called workflow cannot have more
+    # permissions than its caller, even if it does not use them with upload-assets: false.
+    permissions:
+      actions: read
+      contents: write
+      id-token: write
+    uses: slsa-framework/slsa-github-generator/.github/workflows/generator_generic_slsa3.yml@f7dd8c54c2067bafc12ca7a55595d5ee9b75204a # v2.1.0
+    with:
+      base64-subjects: ${{ needs.package.outputs.hashes }}
+      upload-assets: false
+      compile-generator: true
+
+  # Adds the provenance to the draft GitHub release, which is the only release of the tag.
+  attach_provenance:
+    name: attach provenance
+    needs: [check_tag, provenance]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download the provenance
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.provenance.outputs.provenance-name }}
+          path: provenance
+
+      # The release is addressed by its tag, which also finds a draft. There is no checkout, so
+      # the repository is named explicitly.
+      - name: Attach the provenance to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.check_tag.outputs.version }}
+        run: gh release upload "${VERSION}" provenance/* --clobber --repo "${GITHUB_REPOSITORY}"
