@@ -17,6 +17,8 @@ The integration tests in `tests/` start real daemons and check the PID file and 
 - `pid_lock_helper` holds a lock on a PID file until the test ends. It stands in for a daemon when the test is about the lock and `search()`.
 - `spawn_helper` calls `Daemonizr::spawn()` for real and becomes a daemon, because `spawn()` forks and cannot be called in the test process. The daemon writes a report about itself, with its session, umask, working directory, user and standard input. The tests check it, the PID file and the redirected streams. A test ends the daemon by creating a `stop` file in its working directory, so that it exits normally and releases its lock.
 
+The helpers are built only with the feature `test-helpers`, so `cargo build` and `cargo install` of the crate do not build or install them. The tests turn the feature on through a dev-dependency of the crate on itself, so a plain `cargo test` works without any flag.
+
 Run the example:
 
 ```sh
