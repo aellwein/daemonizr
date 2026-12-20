@@ -4,7 +4,7 @@ All notable changes to daemonizr are listed here, newest first. The format follo
 
 Versions marked **yanked** were withdrawn from crates.io. They stay listed because they were released. Use the latest version.
 
-## Unreleased
+## 0.1.12 - 2026-12-20
 
 ### Security
 
