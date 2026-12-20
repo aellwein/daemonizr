@@ -93,6 +93,21 @@ The workflow [fuzzing.yml](../.github/workflows/fuzzing.yml) fuzzes the targets 
 
 Every action is pinned by its full commit SHA, with the version in a comment. Dependabot proposes updates of the dependencies and of the actions as pull requests against `main`.
 
+## Dependencies
+
+daemonizr has one dependency, [nix](https://crates.io/crates/nix), which brings `libc`, `bitflags`, `cfg-if` and `cfg_aliases`. New dependencies are avoided: a crate is added only when the standard library cannot do the job, it is maintained, and its license is MIT or Apache-2.0. Every dependency is a risk for the users of the crate.
+
+- **Where they come from.** Only crates.io. `deny.toml` refuses other registries and git sources.
+- **How they are tracked.** They are declared in `Cargo.toml`, with a version requirement. The crate has no `Cargo.lock`, because it is a library, so its users resolve the versions. The fuzz crate has a `Cargo.lock` of its own. Dependabot opens a pull request for every update every day, for the crate, the fuzz crate, the GitHub Actions and the Docker image of the fuzzing, and it applies security updates.
+- **How they are checked.** `cargo-deny` runs on every pull request, on `main` and every week. You can run it yourself:
+
+```sh
+cargo install cargo-deny --locked
+cargo deny check
+```
+
+The policy and the deadlines for findings are in [SECURITY.md](../SECURITY.md#findings-in-dependencies-and-in-the-code).
+
 ## Documentation
 
 Keep the rustdoc comments of public items up to date. Check them with:

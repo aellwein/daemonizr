@@ -13,7 +13,7 @@ Versions marked **yanked** were withdrawn from crates.io. They stay listed becau
 
 ### Changed
 
-- The published crate no longer contains the files that serve only the repository (`.github/` and `.clusterfuzzlite/`).
+- The published crate no longer contains the files that serve only the repository (`.github/`, `.clusterfuzzlite/` and `deny.toml`).
 
 ## 0.1.10 - 2026-11-18
 
