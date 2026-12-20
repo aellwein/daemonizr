@@ -70,6 +70,7 @@ The full index is in [docs/README.md](docs/README.md). The main pages:
 - [Configuration](docs/configuration.md): the options, their defaults, and the errors.
 - [PID file locking](docs/pid-file-locking.md): how the single-instance guarantee works, and its limits.
 - [Development](docs/development.md): building, tests, coverage and CI.
+- [Changelog](CHANGELOG.md): what changed in each release.
 
 The API reference of each release is on [docs.rs](https://docs.rs/daemonizr).
 
@@ -81,6 +82,11 @@ cargo test
 ```
 
 See [docs/development.md](docs/development.md) for formatting, linting and coverage.
+
+## Contributing and security
+
+- [Contributing](CONTRIBUTING.md): how to report bugs, what a change needs and how to open a pull request.
+- [Security policy](SECURITY.md): how to report a vulnerability in private.
 
 ## License
 

@@ -39,16 +39,16 @@ rustup component add llvm-tools-preview
 cargo llvm-cov --all-features --ignore-filename-regex pid_lock_helper
 ```
 
-The helper binary is left out of the report, because it is test code. The report understates the real coverage: the tests run `spawn()` in separate daemon processes, and their coverage data does not reach the report, so `spawn()` shows as not covered although the tests exercise it. `search()` and the option checks are counted.
+The helper binary is left out of the report, because it is test code. The report shows `Daemonizr::spawn()` as not covered: no test calls it yet. The tests use the helper binary in place of a daemon, and check the lock and `search()` around it. See [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 ## Continuous integration
 
 The workflow [rust.yml](../.github/workflows/rust.yml) runs for every push to `main` and every pull request:
 
-| Job        | What it does                                                          |
-| ---------- | --------------------------------------------------------------------- |
+| Job        | What it does                                                             |
+| ---------- | ------------------------------------------------------------------------ |
 | `build`    | Checks the format, builds, runs clippy and the tests on Linux and macOS. |
-| `coverage` | Measures the coverage on Linux and uploads it to Codecov.             |
+| `coverage` | Measures the coverage on Linux and uploads it to Codecov.                |
 
 Every action is pinned by its full commit SHA, with the version in a comment. Dependabot proposes updates of the dependencies and of the actions as pull requests against `main`.
 

@@ -1,0 +1,87 @@
+# Changelog
+
+All notable changes to daemonizr are listed here, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+Versions marked **yanked** were withdrawn from crates.io. They stay listed because they were released. Use the latest version.
+
+## 0.1.10 - 2026-11-18
+
+### Changed
+
+- Updated the `nix` dependency to 0.32.0.
+
+### Added
+
+- More tests: the error handling, and the search for a running daemon.
+
+## 0.1.9 - 2026-06-12
+
+### Changed
+
+- Updated the `nix` dependency to 0.31.3.
+
+## 0.1.8 - 2026-04-02
+
+### Fixed
+
+- The PID file lock follows the semantics of the advisory `flock(2)` lock. `spawn()` takes the lock before it forks, and the daemon keeps it for its whole lifetime. `search()` decides by the lock, and not by the contents of the file, so a stale PID file that a crash left behind is no longer taken for a running daemon.
+
+### Changed
+
+- Ported to `nix` 0.31.2. The only `unsafe` code left is the call to `fork`, which cannot be avoided.
+
+### Added
+
+- Integration tests for the lock, with a helper binary that holds a lock on a PID file, and the section "Advisory PID file locking" in the README.
+
+## 0.1.7 - 2026-02-06
+
+### Fixed
+
+- The PID file contained the PID of the parent process and not of the daemon. This broke service managers such as systemd with `Type=forking` and `PIDFile=`, which read the file when the parent exits (issue #8, fixed by Gavin Massey).
+
+### Changed
+
+- The crate uses the 2024 edition of Rust, so it needs Rust 1.85 or newer.
+
+## 0.1.6 - 2025-06-08
+
+### Fixed
+
+- Setting the group failed with `EPERM` when the daemon switched to another user and group. The group is now set before the user, because a process that has dropped its privileges cannot change its group any more (fixed by Michael Nedokushev).
+
+## 0.1.5 - 2023-02-23 (yanked)
+
+### Changed
+
+- Updated the `nix` dependency to 0.26.2.
+
+## 0.1.4 - 2022-04-20 (yanked)
+
+### Changed
+
+- Updated the `nix` dependency to 0.23.1.
+- The build workflow also runs on macOS.
+
+## 0.1.3 - 2021-05-21 (yanked)
+
+### Fixed
+
+- A loop that never ended when `?` was used in `main` (fixed by CossonLeo).
+- The umask is converted with `mode_t` and not with `u32`.
+
+### Added
+
+- A GitHub workflow that builds the crate.
+
+## 0.1.2 - 2021-05-09 (yanked)
+
+Version 0.1.1 was published on the same day and is also yanked. The Git history has a tag for 0.1.2 and later only.
+
+### Fixed
+
+- The categories and the license of the crate are shown correctly on crates.io.
+
+## 0.1.0 - 2021-05-09 (yanked)
+
+The first release: a small crate to write daemons, with a locked PID file, a search for a running daemon, switching of user and group, and the redirection of the standard streams.

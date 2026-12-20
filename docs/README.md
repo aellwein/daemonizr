@@ -4,11 +4,15 @@ daemonizr is a small Rust crate that turns a process into a daemon on Unix. It f
 
 Start with the page that matches your situation:
 
-| Page                                      | Read it when                                                                      |
-| ----------------------------------------- | --------------------------------------------------------------------------------- |
-| [Usage](usage.md)                         | You want to start a daemon, find a running one, or stop one.                      |
-| [Configuration](configuration.md)         | You need the options of `Daemonizr`, their defaults, and the errors it reports.   |
-| [PID file locking](pid-file-locking.md)   | You want to know how the single-instance guarantee works and where it ends.       |
-| [Development](development.md)             | You want to build, test or measure the coverage of daemonizr.                     |
+| Page                                    | Read it when                                                           |
+| --------------------------------------- | ---------------------------------------------------------------------- |
+| [Usage](usage.md)                       | You want to start a daemon, find a running one, or stop one.           |
+| [Configuration](configuration.md)       | You need the options of `Daemonizr`, their defaults, and the errors it |
+|                                         | reports.                                                               |
+| [PID file locking](pid-file-locking.md) | You want to know how the single-instance guarantee works and where it  |
+|                                         | ends.                                                                  |
+| [Development](development.md)           | You want to build, test or measure the coverage of daemonizr.          |
 
 The API reference of each release is on [docs.rs](https://docs.rs/daemonizr). The README in the repository root has the short version.
+
+For contributing, see [CONTRIBUTING.md](../CONTRIBUTING.md). For the changes in each release, see [CHANGELOG.md](../CHANGELOG.md). To report a vulnerability, see [SECURITY.md](../SECURITY.md).
