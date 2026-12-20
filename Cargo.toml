@@ -16,3 +16,22 @@ exclude = [".github/", ".clusterfuzzlite/"]
 
 [dependencies]
 nix = { version = "0.32.0", features = ["fs", "process", "user"] }
+
+[features]
+# Builds the helper binaries of the tests. They are no part of the library, and they are not built
+# or installed for the users of the crate. The tests turn this feature on through the
+# dev-dependency below, so a plain `cargo test` works.
+test-helpers = []
+
+[[bin]]
+name = "pid_lock_helper"
+path = "src/bin/pid_lock_helper.rs"
+required-features = ["test-helpers"]
+
+[[bin]]
+name = "spawn_helper"
+path = "src/bin/spawn_helper.rs"
+required-features = ["test-helpers"]
+
+[dev-dependencies]
+daemonizr = { path = ".", features = ["test-helpers"] }
