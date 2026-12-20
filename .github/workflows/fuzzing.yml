@@ -1,0 +1,55 @@
+name: ClusterFuzzLite batch fuzzing
+
+# Fuzzes the targets in fuzz/ for five minutes, on pushes to main that change the code or the
+# fuzzing setup, and on request. The crashes it finds are reported as code scanning alerts, and
+# fail the run. The pull requests are not fuzzed here: their seed inputs run in `cargo test`.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - src/**
+      - fuzz/**
+      - .clusterfuzzlite/**
+      - Cargo.toml
+      - Cargo.lock
+      - .github/workflows/fuzzing.yml
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  fuzzing:
+    name: Batch fuzzing (address)
+    # A manual start on another branch does nothing: only main is fuzzed.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read # Required by ClusterFuzzLite.
+      security-events: write # Upload the crashes as code scanning alerts.
+    steps:
+      # The actions clone the repository themselves, so there is no checkout step. The actions are
+      # pinned by commit SHA. Each runs a Docker image of ClusterFuzzLite, on the tag v1.
+      - name: Build the fuzzers
+        id: build
+        uses: google/clusterfuzzlite/actions/build_fuzzers@884713a6c30a92e5e8544c39945cd7cb630abcd1 # v1
+        with:
+          language: rust
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          sanitizer: address
+
+      - name: Run the fuzzers for five minutes
+        id: run
+        uses: google/clusterfuzzlite/actions/run_fuzzers@884713a6c30a92e5e8544c39945cd7cb630abcd1 # v1
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          fuzz-seconds: 300
+          mode: batch
+          sanitizer: address
+          output-sarif: true
