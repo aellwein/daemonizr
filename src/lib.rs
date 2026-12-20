@@ -82,7 +82,7 @@ use std::{
 /// It includes:
 /// * working directory of the daemon;
 /// * UID and GID to be set to after going daemon;
-/// * umask which daemon uses after dropping the privileges;
+/// * umask which daemon uses after dropping the privileges, and which the PID file is created with;
 /// * the PID file to use;
 /// * setup for stdout/stderr files
 ///
@@ -155,7 +155,10 @@ impl Daemonizr {
         self
     }
 
-    /// Umask to use for daemon
+    /// Umask to use for daemon. It applies to the files that the daemon creates, and to the
+    /// PID file and the files that `stdout()` and `stderr()` redirect to. The PID file is
+    /// created under this umask, and not under the umask of the calling process. A PID file that
+    /// already exists keeps its mode.
     pub fn umask(mut self, umask: u16) -> Result<Self, DaemonizrError> {
         match Mode::from_bits(umask as mode_t) {
             Some(x) => {
@@ -258,11 +261,18 @@ impl Daemonizr {
         // The lock is released automatically by the kernel only when every file
         // descriptor that refers to the file description has been closed – i.e. when
         // the daemon process terminates (normally or via a crash).
-        let fd: OwnedFd = match open(
+        //
+        // The PID file is created under the umask of the daemon, like the files that stdout
+        // and stderr are redirected to. The umask of the caller is put back at once, so it is
+        // the same after an error as it was before the call.
+        let caller_umask = umask(self.umask);
+        let opened = open(
             &self.pidfile,
             OFlag::O_CREAT | OFlag::O_RDWR,
             Mode::from_bits(0o666).expect("invalid mode 0o666"),
-        ) {
+        );
+        umask(caller_umask);
+        let fd: OwnedFd = match opened {
             Err(e) => return Err(DaemonizrError::FailedCreatePidfile(e.to_string())),
             Ok(fd) => fd,
         };

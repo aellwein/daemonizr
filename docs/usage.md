@@ -85,7 +85,7 @@ The daemon writes to `example.out` in the working directory, which is below the 
 
 In this order:
 
-1. Opens the PID file and takes an exclusive lock on it. If another process holds the lock, it returns `AlreadyRunning`.
+1. Opens the PID file, which is created under the umask you set, and takes an exclusive lock on it. If another process holds the lock, it returns `AlreadyRunning`.
 2. Forks. The parent exits, the child goes on.
 3. Calls `setsid()`, so the daemon has its own session and no controlling terminal.
 4. Sets the group and the user, if you asked for them with `as_group()` and `as_user()`.

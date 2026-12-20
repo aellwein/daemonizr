@@ -382,3 +382,86 @@ fn a_pid_file_that_cannot_be_read_is_an_error_and_not_a_stale_file() {
         "search() must not take a file that it cannot open for a stale one"
     );
 }
+
+/// Runs the helper from a process that has the given umask, as a shell does when a user starts a
+/// program.
+fn run_helper_with_caller_umask(scratch: &Scratch, caller_umask: &str, args: &[&str]) -> Output {
+    Command::new("sh")
+        .args(["-c", "umask \"$0\" && exec \"$@\""])
+        .arg(caller_umask)
+        .arg(HELPER)
+        .arg(&scratch.0)
+        .arg(scratch.pidfile())
+        .args(args)
+        .stdin(Stdio::null())
+        .output()
+        .expect("cannot run the helper")
+}
+
+fn mode_of(path: &Path) -> u32 {
+    fs::metadata(path).unwrap().permissions().mode() & 0o777
+}
+
+#[test]
+fn the_pid_file_is_created_under_the_umask_of_the_daemon() {
+    // The files of the two daemons go together, whatever the umask of the caller is. The first
+    // caller is more open than the daemon, the second is more closed.
+    for (name, caller, daemon, expected) in [
+        ("pidfile-umask-open-caller", "022", "077", 0o600),
+        ("pidfile-umask-closed-caller", "077", "022", 0o644),
+    ] {
+        let scratch = Scratch::new(name);
+
+        let output = run_helper_with_caller_umask(
+            &scratch,
+            caller,
+            &["--umask", daemon, "--stdout", "out.txt"],
+        );
+        assert!(output.status.success(), "the parent must exit with 0");
+        read_report(&scratch);
+
+        assert_eq!(
+            mode_of(&scratch.pidfile()),
+            expected,
+            "caller umask {caller}, daemon umask {daemon}"
+        );
+        wait_for("the daemon to write to stdout", || {
+            scratch.path("out.txt").exists()
+        });
+        assert_eq!(
+            mode_of(&scratch.path("out.txt")),
+            expected,
+            "the output file and the PID file follow the same umask"
+        );
+    }
+}
+
+#[test]
+fn a_pid_file_that_exists_keeps_its_mode() {
+    let scratch = Scratch::new("pidfile-keeps-mode");
+    fs::write(scratch.pidfile(), "").unwrap();
+    fs::set_permissions(scratch.pidfile(), fs::Permissions::from_mode(0o664)).unwrap();
+
+    let output = run_helper_with_caller_umask(&scratch, "022", &["--umask", "077"]);
+    assert!(output.status.success(), "the parent must exit with 0");
+    read_report(&scratch);
+
+    assert_eq!(mode_of(&scratch.pidfile()), 0o664);
+}
+
+#[test]
+fn the_umask_of_the_caller_is_the_same_after_an_error() {
+    let scratch = Scratch::new("umask-after-error");
+    assert!(run_helper(&scratch, &[]).status.success());
+    read_report(&scratch);
+
+    // The second start is refused, after the PID file was opened under the umask of the daemon.
+    let second = run_helper_with_caller_umask(&scratch, "022", &["--umask", "077"]);
+
+    assert_eq!(second.status.code(), Some(3));
+    let message = String::from_utf8_lossy(&second.stderr);
+    assert!(
+        message.contains("umask_after_error=22"),
+        "the umask of the caller must be restored. stderr: {message}"
+    );
+}

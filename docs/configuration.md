@@ -13,11 +13,13 @@ A daemon is configured with the builder methods of `Daemonizr`. Start with `Daem
 | `as_user(user)`   | The user the daemon switches to.                      | The current user.                        |
 | `as_group(group)` | The group the daemon switches to.                     | The current user's group.                |
 | `umask(mask)`     | The umask of the daemon, for example `0o027`. Must be | `0o027`                                  |
-|                   | a valid mode.                                         |                                          |
+|                   | a valid mode. It also applies to the PID file.        |                                          |
 | `stdout(stdout)`  | `Stdout::Close` or `Stdout::Redirect(path)`.          | `Stdout::Close`                          |
 | `stderr(stderr)`  | `Stderr::Close` or `Stderr::Redirect(path)`.          | `Stderr::Close`                          |
 
 Standard input of the daemon always points to `/dev/null`. `Close` points the stream to `/dev/null` as well. `Redirect` opens the file when the daemon starts, and a relative path is relative to the working directory.
+
+The PID file and the files that `stdout()` and `stderr()` redirect to are created under the umask of the daemon, and not under the umask of the process that calls `spawn()`. With the default `0o027`, a new PID file has the mode `0640`, so users outside the group cannot read it. Use `umask(0o022)` if every user has to be able to read the PID file, for example a monitoring tool. A PID file that already exists keeps its mode.
 
 A relative path in `pidfile()`, `stdout()` and `stderr()` is joined with the working directory at the moment of the call. Call `work_dir()` first, or the path is resolved against the directory that was the working directory before.
 
