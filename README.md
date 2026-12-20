@@ -1,110 +1,87 @@
+# daemonizr
+
 [![Rust](https://github.com/aellwein/daemonizr/actions/workflows/rust.yml/badge.svg?branch=main)](https://github.com/aellwein/daemonizr/actions/workflows/rust.yml)
 [![Crates.io](https://img.shields.io/crates/v/daemonizr)](https://crates.io/crates/daemonizr)
+[![Documentation](https://docs.rs/daemonizr/badge.svg)](https://docs.rs/daemonizr)
+[![codecov](https://codecov.io/gh/aellwein/daemonizr/graph/badge.svg?token=S2WMR5EEAE)](https://codecov.io/gh/aellwein/daemonizr)
+[![License](https://img.shields.io/crates/l/daemonizr)](LICENSE)
 
-daemonizr
-=========
+A small Rust crate for writing daemons on Unix. It detaches your program from the terminal, can drop privileges, redirects the standard streams, and keeps a **locked PID file**, so that a second instance is refused and a running daemon can be found.
 
-Small crate which helps with writing daemon applications in Rust.
+There are other crates for this, such as [daemonize](https://crates.io/crates/daemonize) and [daemonize-me](https://crates.io/crates/daemonize-me). daemonizr was written for the locked PID file and the search for a running daemon.
 
-I am aware about [daemonize](https://crates.io/crates/daemonize) and
-[daemonize-me](https://crates.io/crates/daemonize-me) crates, but needed some
-extended functionality like locking PID file and searching for running daemon.
+## Features
 
-A complete example:
+- Starts a daemon with one call: fork, new session, privileges, umask, working directory and standard streams.
+- Refuses to start a second daemon: the PID file is protected with an `flock(2)` lock that the daemon holds as long as it lives.
+- Finds a running daemon: `search()` returns its PID, and ignores a stale PID file that a crash left behind.
+- Switches to another user and group, by name or by number.
+- Redirects standard output and error to files, or closes them.
+- Has one dependency, [nix](https://crates.io/crates/nix), and no `unsafe` code of its own except the call to `fork`.
 
-```rust
-use daemonizr::{Daemonizr, DaemonizrError, Group, Stderr, Stdout, User};
-use std::{path::PathBuf, process::exit, thread::sleep, time::Duration};
+## Install
+
+```sh
+cargo add daemonizr
+```
+
+You need Rust 1.85 or newer. The crate works on POSIX systems, and is built and tested on Linux and macOS. It does not work on Windows.
+
+## Quick start
+
+```rust,no_run
+use daemonizr::{Daemonizr, DaemonizrError, Stderr, Stdout};
+use std::{path::PathBuf, process::exit};
 
 fn main() {
     match Daemonizr::new()
-        .work_dir(PathBuf::from("/Users/alex/git/private/daemonizr"))
-        .expect("invalid path")
-        .as_user(User::by_name("alex").expect("invalid user"))
-        .as_group(Group::by_name("staff").expect("invalid group"))
-        .pidfile(PathBuf::from("dmnzr.pid"))
-        .stdout(Stdout::Redirect(PathBuf::from("dmnzr.out")))
-        .stderr(Stderr::Redirect(PathBuf::from("dmnzr.err")))
-        .umask(0o027)
-        .expect("invalid umask")
+        .work_dir(PathBuf::from("/var/lib/mydaemon"))
+        .expect("invalid working directory")
+        .pidfile(PathBuf::from("mydaemon.pid"))
+        .stdout(Stdout::Redirect(PathBuf::from("mydaemon.out")))
+        .stderr(Stderr::Redirect(PathBuf::from("mydaemon.err")))
         .spawn()
     {
+        // This is the daemon. The parent process has exited.
+        Ok(()) => {}
         Err(DaemonizrError::AlreadyRunning) => {
-            /* search for the daemon's PID  */
-            match Daemonizr::new()
-                .work_dir(PathBuf::from("/Users/alex/git/private/daemonizr"))
-                .unwrap()
-                .pidfile(PathBuf::from("dmnzr.pid"))
-                .search()
-            {
-                Err(x) => eprintln!("error: {}", x),
-                Ok(pid) => {
-                    eprintln!("another daemon with pid {} is already running", pid);
-                    exit(1);
-                }
-            };
+            eprintln!("the daemon is already running");
+            exit(1);
         }
-        Err(e) => eprintln!("DaemonizrError: {}", e),
-        Ok(()) => { /* We are in daemon process now */ }
-    };
+        Err(e) => {
+            eprintln!("cannot start the daemon: {e}");
+            exit(1);
+        }
+    }
 
-    /* actual daemon work goes here */
-    println!("write something to stdout");
-    eprintln!("write something to stderr");
-    sleep(Duration::from_secs(60));
-    println!("Daemon exits.")
+    // The work of the daemon goes here.
 }
 ```
 
-## Advisory PID file locking
+`spawn()` does not return in the parent process, which exits with status 0. In the daemon it returns `Ok(())`. To stop the daemon, send it a signal: `kill $(cat /var/lib/mydaemon/mydaemon.pid)`.
 
-daemonizr uses [`flock(2)`](https://man7.org/linux/man-pages/man2/flock.2.html)
-to protect the PID file.  `flock(2)` provides **advisory** locks: they are only
-effective when every process that touches the PID file also uses `flock`.
+A complete program, which also shows how to find the PID of a running daemon, is [examples/daemon.rs](examples/daemon.rs). Run it with `cargo run --example daemon`.
 
-### How it works
+## Documentation
 
-1. Before `fork(2)`, `spawn()` opens the PID file and acquires an **exclusive
-   non-blocking** lock.  If the lock is already held by another process,
-   `spawn()` returns `DaemonizrError::AlreadyRunning` immediately.
-2. After a successful `fork(2)`, the child (daemon) process inherits the open
-   file description – and therefore the `flock` lock – from the parent.  The
-   parent exits immediately; the lock is **not** released because the child
-   still holds a reference to the same open file description.
-3. The daemon writes its own PID to the file (truncate → write → fsync) and
-   keeps the file descriptor open for its entire lifetime.
-4. When the daemon exits (normally or via a crash), the kernel automatically
-   closes every file descriptor the process owns, releasing the advisory lock.
-   The PID file is now stale and any subsequent call to `search()` will return
-   `DaemonizrError::NoDaemonFound`.
+The full index is in [docs/README.md](docs/README.md). The main pages:
 
-### Calling `search()`
+- [Usage](docs/usage.md): start, find, stop and run a daemon as another user, with the complete example.
+- [Configuration](docs/configuration.md): the options, their defaults, and the errors.
+- [PID file locking](docs/pid-file-locking.md): how the single-instance guarantee works, and its limits.
+- [Development](docs/development.md): building, tests, coverage and CI.
 
-`search()` treats the advisory lock – not the PID file contents – as the
-authoritative signal that a daemon is running:
+The API reference of each release is on [docs.rs](https://docs.rs/daemonizr).
 
-* It tries to acquire an exclusive non-blocking lock on the PID file.
-* **Lock acquired** → no cooperating process holds the lock → stale file →
-  `NoDaemonFound`.
-* **`EWOULDBLOCK`** → another process holds the lock → daemon is running →
-  the PID contents are read and returned.
+## Build and test
 
-> ⚠️ Because `flock(2)` is advisory, a process that does *not* use `flock` can
-> still read or write the PID file without any error.  daemonizr's
-> single-instance guarantee only holds among processes that honour the lock
-> (i.e. all processes that use this crate).
+```sh
+cargo build
+cargo test
+```
 
-### Recommended operational practice
+See [docs/development.md](docs/development.md) for formatting, linting and coverage.
 
-* Do not modify or replace the PID file from outside the daemon (e.g. from
-  scripts) while the daemon is running; doing so breaks the advisory contract.
-* To stop a daemon, send it a signal (e.g. `kill $(cat dmnzr.pid)`) rather
-  than deleting the PID file first.
-* If the PID file is left over after a hard reboot or system crash, it will be
-  unlocked (no process holds the lock) and `search()` will correctly detect it
-  as stale.
+## License
 
-Hint:
-
-> ⚠️ This crate will only work on POSIX compatible systems,
-> where the "nix" and "libc" crates are available.
+MIT. See [LICENSE](LICENSE).
