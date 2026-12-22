@@ -12,7 +12,7 @@ For security problems, do not open a public issue. Follow [SECURITY.md](SECURITY
 
 - **Format the code.** Run `cargo fmt --all` before you push.
 - **Keep clippy clean.** Run `cargo clippy --all-targets --all-features -- -D warnings` and fix every warning. The project keeps zero warnings.
-- **Keep the tests passing.** Run `cargo test --all-features`. CI runs the tests on Linux and macOS on every push, so keep the code free of platform assumptions.
+- **Keep the tests passing.** Run `cargo test --all-features`. CI runs the tests on Linux on every push. The macOS run is paused for now, because the runners are often not available, so keep the code free of platform assumptions.
 - **Document the code.** Every public item needs a doc comment. When a change affects what an item does, its defaults, its errors or its guarantees, update the doc comments in the same pull request, so the documentation on docs.rs stays true. Say why, not only what: a reader should be able to use the item without reading its source. Examples in doc comments are compiled by `cargo test`, so keep them working. Check the result with `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features`.
 - **Add tests for behavior changes.** Write them in the `tests/` folder. A test that needs a lock holder starts the helper binary `src/bin/pid_lock_helper.rs`. A test of `spawn()`, which forks, starts `src/bin/spawn_helper.rs`, which becomes a daemon and reports about itself. Give every test its own PID file, in the system temporary directory and with the process id in its name, because tests run in parallel, and make sure it stops the processes it started.
 - **Fuzz what comes from outside.** The contents of the PID file and the values of the options are fuzzed, see [docs/development.md](docs/development.md). If a change handles a new kind of input, extend the targets in `fuzz/fuzz_targets/` and add a seed to `fuzz/seed_corpus/`. `cargo test` runs the seeds.
@@ -39,7 +39,7 @@ The helper binaries in `src/bin/` are test code and are left out of the report. 
 1. Create a branch from `main`.
 2. Make the change, with tests and documentation where needed.
 3. Open a pull request against `main` and describe what changed and why. If it has more than one commit, list them.
-4. All checks must pass before it is merged: the build on Linux and macOS (format, clippy and tests), `coverage`, the check of the dependencies, and CodeQL.
+4. All checks must pass before it is merged: the build on Linux (format, clippy and tests), `coverage`, the check of the dependencies, and CodeQL.
 
 Pull requests are merged with **rebase** or **squash**, never with a merge commit, and the branch is deleted after the merge. Force pushes to `main` are not allowed.
 

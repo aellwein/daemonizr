@@ -21,7 +21,10 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        os: [ubuntu-latest, macos-26]
+        # The macOS build is paused: the macos-26 runners are often not available, which made
+        # the checks of the pull requests fail for no reason. Add `macos-26` back to run it again,
+        # and add its check ("Build daemonizr on macos-26") to the ruleset of the repository.
+        os: [ubuntu-latest]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

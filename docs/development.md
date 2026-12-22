@@ -82,10 +82,10 @@ The fuzzers also run in CI, see below.
 
 The workflow [rust.yml](../.github/workflows/rust.yml) runs for every push to `main` and every pull request:
 
-| Job        | What it does                                                             |
-| ---------- | ------------------------------------------------------------------------ |
-| `build`    | Checks the format, builds, runs clippy and the tests on Linux and macOS. |
-| `coverage` | Measures the coverage on Linux and uploads it to Codecov.                |
+| Job        | What it does                                                                     |
+| ---------- | -------------------------------------------------------------------------------- |
+| `build`    | Checks the format, builds, runs clippy and the tests on Linux (macOS is paused). |
+| `coverage` | Measures the coverage on Linux and uploads it to Codecov.                        |
 
 The workflow [scorecard.yml](../.github/workflows/scorecard.yml) runs the [OpenSSF Scorecard](https://scorecard.dev) on `main`: on every push, every Monday, when the branch protection changes, and on request. It publishes the result to [scorecard.dev](https://scorecard.dev/viewer/?uri=github.com/aellwein/daemonizr) and uploads it to GitHub code scanning. CodeQL runs as the default setup of GitHub and has no workflow file.
 
