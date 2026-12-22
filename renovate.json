@@ -2,5 +2,18 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "config:recommended"
+  ],
+  "customManagers": [
+    {
+      "description": "Tool versions of taiki-e/install-action, e.g. `tool: cargo-deny@0.22.3` or `tool: a,b@1.2.3`",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/[^/]+\\.ya?ml$/"
+      ],
+      "matchStrings": [
+        "(?:tool:\\s*|,)(?<depName>[a-z0-9_-]+)@(?<currentValue>\\d[^\\s,]*)"
+      ],
+      "datasourceTemplate": "crate"
+    }
   ]
 }
