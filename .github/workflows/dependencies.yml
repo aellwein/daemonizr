@@ -33,7 +33,7 @@ jobs:
       # The crate has no Cargo.lock, so cargo resolves the newest compatible versions, which are
       # the ones that a user of the crate gets.
       - name: Install cargo-deny
-        uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
+        uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
         with:
           tool: cargo-deny@0.22.3
 
