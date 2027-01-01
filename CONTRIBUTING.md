@@ -52,7 +52,7 @@ Releases are made by the maintainers. A release is a version tag, and the [relea
 3. The workflow refuses the release unless the tag is SemVer, matches `Cargo.toml` and the changelog, is on `main`, and has a signature that GitHub verifies. Then it runs the checks on Linux and macOS and signs the crate. The publication to crates.io waits for the approval of a reviewer of the `crates-io` environment. After it, the workflow creates a **draft** GitHub release. The draft has the crate, its GPG and Sigstore signatures, the SLSA provenance and the notes from the changelog.
 4. Check the draft and publish it.
 
-The workflow needs the repository secrets `CARGO_REGISTRY_TOKEN` (a crates.io token that may publish this crate), `GPG_PRIVATE_KEY` and `GPG_PASSPHRASE`. The token is only read by the job in the `crates-io` environment, which requires a manual approval.
+The workflow needs the repository secrets `GPG_PRIVATE_KEY` and `GPG_PASSPHRASE`. There is no token for crates.io: the crate there names `release.yml` and the `crates-io` environment as its trusted publisher, and the publishing job, which requires a manual approval, gets a token for its run alone.
 
 A version on crates.io cannot be deleted, only yanked, so check the pull request of step 1 carefully. If a job after the publication fails, run the workflow again: publishing is skipped when the version is already on crates.io.
 

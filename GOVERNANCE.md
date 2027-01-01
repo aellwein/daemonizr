@@ -15,7 +15,7 @@ daemonizr is a small project with one maintainer. This page says who has access 
 The sensitive resources are:
 
 - the settings, the rulesets and the secrets of the GitHub repository,
-- the `crates-io` environment and its token `CARGO_REGISTRY_TOKEN`, which can publish the crate,
+- the `crates-io` environment and the trusted publisher settings of the crate, which allow publishing it,
 - the release signing key (`GPG_PRIVATE_KEY` and `GPG_PASSPHRASE`),
 - the ownership of the crate on crates.io.
 
