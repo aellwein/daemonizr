@@ -60,10 +60,12 @@ The project uses these secrets, which are kept only as secrets of the GitHub rep
 
 | Secret                 | Where it is kept            | What it can do                                    |
 | ---------------------- | --------------------------- | ------------------------------------------------- |
-| `CARGO_REGISTRY_TOKEN` | the `crates-io` environment | Publish the crate. Only the publish job reads it. |
 | `GPG_PRIVATE_KEY`      | the repository              | Sign the crate. Only the packaging job reads it.  |
 | `GPG_PASSPHRASE`       | the repository              | Unlock the signing key.                           |
 | `CODECOV_TOKEN`        | the repository              | Upload the coverage to Codecov.                   |
+
+There is no token for crates.io: it trusts the release workflow as publisher of the crate, and gives the job in
+the `crates-io` environment a token for its run alone.
 
 The rules:
 

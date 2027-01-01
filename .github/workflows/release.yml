@@ -13,9 +13,11 @@ name: Release
 #
 # The release stays a draft. Publish it by hand after you have looked at the assets.
 #
+# crates.io trusts this workflow as publisher, so no token is stored. The settings of the crate there
+# name this file and the `crates-io` environment. Require an approval in that environment: GitHub
+# creates a missing environment without one.
+#
 # Secrets (repository settings):
-#   CARGO_REGISTRY_TOKEN  a crates.io API token that is allowed to publish this crate. It is
-#                         read only by the publish job, which runs in the `crates-io` environment.
 #   GPG_PRIVATE_KEY       the private key that signs the crate, and
 #   GPG_PASSPHRASE        its passphrase.
 on:
@@ -219,13 +221,10 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # Publishes to crates.io. The job runs in the `crates-io` environment, which is the place to
-  # require a manual approval, and the token is not available to any other job.
-  #
-  # A crate can only be published with a token the first time. After that, crates.io supports
-  # trusted publishing: configure this workflow as the trusted publisher of the crate, give this
-  # job `id-token: write`, get a short-lived token with rust-lang/crates-io-auth-action, and
-  # delete the CARGO_REGISTRY_TOKEN secret.
+  # Publishes to crates.io, once everything else is there. The job runs in the `crates-io` environment,
+  # which is where the approval is required. crates.io gives it a token for this run alone, as it
+  # trusts this workflow as publisher of the crate. A new crate has to be published by hand the first
+  # time, as trusted publishing cannot create one.
   publish:
     name: publish to crates.io
     needs: [check_tag, package]
@@ -233,6 +232,8 @@ jobs:
     environment: crates-io
     permissions:
       contents: read
+      # For the token of crates.io.
+      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -244,11 +245,15 @@ jobs:
         with:
           toolchain: stable
 
+      - name: Get a token from crates.io
+        id: auth
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+
       # Running the workflow again after a later job failed must not fail here, because a version
       # cannot be published twice.
       - name: Publish the crate
         env:
-          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
           VERSION: ${{ needs.check_tag.outputs.version }}
         run: |
           status=$(curl -s -o /dev/null -w '%{http_code}' -A "${CRATE}-release-workflow" "https://crates.io/api/v1/crates/${CRATE}/${VERSION}")
